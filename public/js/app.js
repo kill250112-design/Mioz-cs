@@ -1,12 +1,13 @@
 let balance=1000,latestDrop='',inventory=[],caseCatalog=[],openedCases=0;
 const CASE_PRICE=100;
-try{const saved=JSON.parse(localStorage.getItem('cs2cases-save')||'null');if(saved&&Number.isFinite(saved.balance)){balance=Math.max(0,saved.balance);latestDrop=typeof saved.latestDrop==='string'?saved.latestDrop:'';inventory=Array.isArray(saved.inventory)?saved.inventory:[];inventory=Array.isArray(saved.inventory)?saved.inventory.filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.price)) : [];openedCases=Number.isInteger(saved.openedCases)&&saved.openedCases>=0?saved.openedCases:0}}catch(e){}
+try{const saved=JSON.parse(localStorage.getItem('cs2cases-save')||'null');if(saved&&Number.isFinite(saved.balance)){balance=Math.max(0,saved.balance);latestDrop=typeof saved.latestDrop==='string'?saved.latestDrop:'';inventory=Array.isArray(saved.inventory)?saved.inventory.filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.price)) : [];openedCases=Number.isInteger(saved.openedCases)&&saved.openedCases>=0?saved.openedCases:0}}catch(e){}
 const $=id=>document.getElementById(id),money=n=>Math.round(n).toLocaleString('ru-RU')+' ₽';
 function saveGame(){try{localStorage.setItem('cs2cases-save',JSON.stringify({balance,latestDrop,inventory,openedCases}))}catch(e){}}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function render(){
  saveGame();
  $('balance').textContent=money(balance);
+ $('recent-drop').textContent=latestDrop||'Пока не открывал кейсы';
  renderInventory();
 }
 render();
@@ -26,23 +27,15 @@ function renderInventory(){
 }
 function showPage(page){
  const isInventory=page==='inventory';
+ $('home-dashboard').classList.toggle('hidden',isInventory);
  $('case-catalog').classList.toggle('hidden',isInventory);
  $('inventory-page').classList.toggle('hidden',!isInventory);
- $('nav-cases').classList.toggle('active',!isInventory);
- $('nav-inventory').classList.toggle('active',isInventory);
+ document.querySelectorAll('.bottom-nav [data-page]').forEach(button=>button.classList.toggle('active',button.dataset.page===page));
  window.scrollTo({top:0,behavior:'smooth'});
 }
-$('nav-cases').addEventListener('click',()=>showPage('cases'));
-$('nav-inventory').addEventListener('click',()=>showPage('inventory'));
+document.querySelectorAll('.bottom-nav [data-page]').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.page)));
 
-const CASES_API='https://cdn.jsdelivr.net/gh/ByMykel/CSGO-API@main/public/api/en/crates.json';
-const CASES_API_BACKUP='https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/crates.json';
-const DEMO_CASES=[
- {name:'Kilowatt Case',type:'Case',image:'',contains:[{name:'AK-47 | Inheritance',rarity:{name:'Covert'}},{name:'AWP | Chrome Cannon',rarity:{name:'Covert'}},{name:'USP-S | Jawbreaker',rarity:{name:'Classified'}},{name:'M4A1-S | Black Lotus',rarity:{name:'Classified'}},{name:'Zeus x27 | Olympus',rarity:{name:'Restricted'}},{name:'Glock-18 | Block-18',rarity:{name:'Mil-Spec Grade'}}]},
- {name:'Revolution Case',type:'Case',image:'',contains:[{name:'AK-47 | Head Shot',rarity:{name:'Classified'}},{name:'M4A4 | Temukau',rarity:{name:'Covert'}},{name:'AWP | Duality',rarity:{name:'Restricted'}},{name:'P2000 | Wicked Sick',rarity:{name:'Restricted'}},{name:'UMP-45 | Wild Child',rarity:{name:'Classified'}}]},
- {name:'Dreams & Nightmares Case',type:'Case',image:'',contains:[{name:'AK-47 | Nightwish',rarity:{name:'Covert'}},{name:'MP9 | Starlight Protector',rarity:{name:'Covert'}},{name:'FAMAS | Rapid Eye Movement',rarity:{name:'Classified'}},{name:'USP-S | Ticket to Hell',rarity:{name:'Restricted'}}]},
- {name:'Fracture Case',type:'Case',image:'',contains:[{name:'Desert Eagle | Printstream',rarity:{name:'Covert'}},{name:'AK-47 | Legion of Anubis',rarity:{name:'Covert'}},{name:'M4A4 | Tooth Fairy',rarity:{name:'Classified'}},{name:'Glock-18 | Vogue',rarity:{name:'Classified'}}]}
-];
+const CASES_API='https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/crates.json';
 const rarityWeights={'Consumer Grade':79.92,'Industrial Grade':15.98,'Mil-Spec Grade':3.2,'Restricted':0.64,'Classified':0.128,'Covert':0.0256,'Extraordinary':0.0064};
 const rarityPrices={'Consumer Grade':[8,22],'Industrial Grade':[20,55],'Mil-Spec Grade':[45,120],'Restricted':[100,260],'Classified':[220,650],'Covert':[600,1800],'Extraordinary':[2500,9000]};
 function normalizeDrop(item,forceRare=false){
@@ -130,37 +123,32 @@ function paintCaseCatalog(data){
 }
 async function renderCaseCatalog(){
  const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count)return;
- const cacheName='cs2-case-catalog-v2';let hadCache=false;
+ const cacheName='cs2-case-catalog-v1';let hadCache=false;
+ try{if('caches' in window){const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}}}catch(error){console.warn('CS2 catalog cache:',error)}
  try{
-  if('caches' in window){
-   const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);
-   if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}
-  }
- }catch(error){console.warn('CS2 catalog cache:',error)}
- const sources=[CASES_API,CASES_API_BACKUP];
- for(const url of sources){
-  try{
-   const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),9000);
-   const response=await fetch(url,{cache:'no-cache',signal:controller.signal});
-   window.clearTimeout(timeout);
-   if(!response.ok)throw new Error('HTTP '+response.status);
-   const data=await response.json();
-   if(!Array.isArray(data)||!paintCaseCatalog(data))throw new Error('Список кейсов пуст');
-   if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('Не удалось сохранить каталог:',error)}}
-   return;
-  }catch(error){console.warn('CS2 catalog source failed:',url,error)}
- }
- if(!hadCache){
-  paintCaseCatalog(DEMO_CASES);
-  count.textContent='Демо-каталог · 4 кейса';
-  const note=document.createElement('p');note.className='case-catalog-loading';note.textContent='Основной каталог временно недоступен — показаны демо-кейсы.';
-  grid.prepend(note);
- }
+  const response=await fetch(CASES_API,{cache:'force-cache'});if(!response.ok)throw new Error('Не удалось загрузить каталог');
+  const data=await response.json();if(!paintCaseCatalog(data))throw new Error('Список кейсов пока недоступен');
+  if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('Не удалось сохранить каталог:',error)}}
+ }catch(error){if(!hadCache){count.textContent='Каталог недоступен';grid.innerHTML='<p class="case-catalog-loading">Не получилось загрузить кейсы. Проверь подключение к интернету и обнови страницу.</p>';}console.error('CS2 case catalog:',error)}
 }
-
 renderCaseCatalog();
 
-$('topup-open').onclick=()=>$('topup-modal').classList.remove('hidden');
-$('topup-close').onclick=()=>$('topup-modal').classList.add('hidden');
-$('topup-modal').addEventListener('click',e=>{if(e.target===$('topup-modal'))$('topup-modal').classList.add('hidden')});
-document.querySelectorAll('[data-topup]').forEach(button=>button.onclick=()=>{balance+=Number(button.dataset.topup)||0;render();$('topup-modal').classList.add('hidden')});
+
+// Virtual balance top-up (demo only; no real payments).
+const TOPUP_AMOUNTS=[100,500,1000,10000,100000];
+function openTopup(){
+ if($('topup-modal'))return;
+ const modal=document.createElement('div');modal.className='modal topup-modal';modal.id='topup-modal';
+ modal.innerHTML='<section class="topup-dialog" role="dialog" aria-modal="true" aria-labelledby="topup-title"><button class="close topup-close" type="button" aria-label="Закрыть">×</button><span class="topup-kicker">CS2 WALLET</span><h2 id="topup-title">Пополнение баланса</h2><p>Выбери сумму виртуальных монет</p><div class="topup-options">'+TOPUP_AMOUNTS.map(amount=>'<button type="button" class="topup-option" data-topup="'+amount+'"><span>💰</span><b>+'+money(amount)+'</b></button>').join('')+'</div><small class="topup-note">Демо-пополнение — реальные деньги не списываются.</small></section>';
+ document.body.appendChild(modal);
+ const close=()=>modal.remove();
+ modal.querySelector('.topup-close').addEventListener('click',close);
+ modal.addEventListener('click',event=>{if(event.target===modal)close()});
+ modal.querySelectorAll('[data-topup]').forEach(button=>button.addEventListener('click',()=>{
+  const amount=Number(button.dataset.topup);if(!TOPUP_AMOUNTS.includes(amount))return;
+  balance+=amount;render();close();
+  const toast=document.createElement('div');toast.className='topup-toast';toast.textContent='Баланс пополнен на '+money(amount);document.body.appendChild(toast);
+  window.setTimeout(()=>toast.remove(),2200);
+ }));
+}
+$('topup-open')?.addEventListener('click',openTopup);
