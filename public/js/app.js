@@ -35,7 +35,14 @@ function showPage(page){
 $('nav-cases').addEventListener('click',()=>showPage('cases'));
 $('nav-inventory').addEventListener('click',()=>showPage('inventory'));
 
-const CASES_API='https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/crates.json';
+const CASES_API='https://cdn.jsdelivr.net/gh/ByMykel/CSGO-API@main/public/api/en/crates.json';
+const CASES_API_BACKUP='https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/crates.json';
+const DEMO_CASES=[
+ {name:'Kilowatt Case',type:'Case',image:'',contains:[{name:'AK-47 | Inheritance',rarity:{name:'Covert'}},{name:'AWP | Chrome Cannon',rarity:{name:'Covert'}},{name:'USP-S | Jawbreaker',rarity:{name:'Classified'}},{name:'M4A1-S | Black Lotus',rarity:{name:'Classified'}},{name:'Zeus x27 | Olympus',rarity:{name:'Restricted'}},{name:'Glock-18 | Block-18',rarity:{name:'Mil-Spec Grade'}}]},
+ {name:'Revolution Case',type:'Case',image:'',contains:[{name:'AK-47 | Head Shot',rarity:{name:'Classified'}},{name:'M4A4 | Temukau',rarity:{name:'Covert'}},{name:'AWP | Duality',rarity:{name:'Restricted'}},{name:'P2000 | Wicked Sick',rarity:{name:'Restricted'}},{name:'UMP-45 | Wild Child',rarity:{name:'Classified'}}]},
+ {name:'Dreams & Nightmares Case',type:'Case',image:'',contains:[{name:'AK-47 | Nightwish',rarity:{name:'Covert'}},{name:'MP9 | Starlight Protector',rarity:{name:'Covert'}},{name:'FAMAS | Rapid Eye Movement',rarity:{name:'Classified'}},{name:'USP-S | Ticket to Hell',rarity:{name:'Restricted'}}]},
+ {name:'Fracture Case',type:'Case',image:'',contains:[{name:'Desert Eagle | Printstream',rarity:{name:'Covert'}},{name:'AK-47 | Legion of Anubis',rarity:{name:'Covert'}},{name:'M4A4 | Tooth Fairy',rarity:{name:'Classified'}},{name:'Glock-18 | Vogue',rarity:{name:'Classified'}}]}
+];
 const rarityWeights={'Consumer Grade':79.92,'Industrial Grade':15.98,'Mil-Spec Grade':3.2,'Restricted':0.64,'Classified':0.128,'Covert':0.0256,'Extraordinary':0.0064};
 const rarityPrices={'Consumer Grade':[8,22],'Industrial Grade':[20,55],'Mil-Spec Grade':[45,120],'Restricted':[100,260],'Classified':[220,650],'Covert':[600,1800],'Extraordinary':[2500,9000]};
 function normalizeDrop(item,forceRare=false){
@@ -123,14 +130,34 @@ function paintCaseCatalog(data){
 }
 async function renderCaseCatalog(){
  const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count)return;
- const cacheName='cs2-case-catalog-v1';let hadCache=false;
- try{if('caches' in window){const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}}}catch(error){console.warn('CS2 catalog cache:',error)}
+ const cacheName='cs2-case-catalog-v2';let hadCache=false;
  try{
-  const response=await fetch(CASES_API,{cache:'force-cache'});if(!response.ok)throw new Error('Не удалось загрузить каталог');
-  const data=await response.json();if(!paintCaseCatalog(data))throw new Error('Список кейсов пока недоступен');
-  if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('Не удалось сохранить каталог:',error)}}
- }catch(error){if(!hadCache){count.textContent='Каталог недоступен';grid.innerHTML='<p class="case-catalog-loading">Не получилось загрузить кейсы. Проверь подключение к интернету и обнови страницу.</p>';}console.error('CS2 case catalog:',error)}
+  if('caches' in window){
+   const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);
+   if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}
+  }
+ }catch(error){console.warn('CS2 catalog cache:',error)}
+ const sources=[CASES_API,CASES_API_BACKUP];
+ for(const url of sources){
+  try{
+   const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),9000);
+   const response=await fetch(url,{cache:'no-cache',signal:controller.signal});
+   window.clearTimeout(timeout);
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const data=await response.json();
+   if(!Array.isArray(data)||!paintCaseCatalog(data))throw new Error('Список кейсов пуст');
+   if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('Не удалось сохранить каталог:',error)}}
+   return;
+  }catch(error){console.warn('CS2 catalog source failed:',url,error)}
+ }
+ if(!hadCache){
+  paintCaseCatalog(DEMO_CASES);
+  count.textContent='Демо-каталог · 4 кейса';
+  const note=document.createElement('p');note.className='case-catalog-loading';note.textContent='Основной каталог временно недоступен — показаны демо-кейсы.';
+  grid.prepend(note);
+ }
 }
+
 renderCaseCatalog();
 
 $('topup-open').onclick=()=>$('topup-modal').classList.remove('hidden');
