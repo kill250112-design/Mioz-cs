@@ -111,25 +111,33 @@ function showOpening(crate){
  window.setTimeout(startSpin,650);
 }
 function paintCaseCatalog(data){
- const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count)return;
+ const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count||!Array.isArray(data))return false;
  const catalog=data.filter(item=>item&&item.type==='Case'&&/case/i.test(item.name||'')&&getCaseDrops(item).length)
   .sort((a,b)=>String(b.first_sale_date||'').localeCompare(String(a.first_sale_date||'')));
  if(!catalog.length)return false;
  caseCatalog=catalog;count.textContent=caseCatalog.length+' кейсов';
- grid.innerHTML=caseCatalog.map((item,index)=>'<article class="case-catalog-card"><div class="case-catalog-art"><img src="'+escapeHTML(item.image||'')+'" alt="'+escapeHTML(item.name)+'" loading="lazy" decoding="async"><span class="case-image-fallback" aria-hidden="true">📦</span></div><div class="case-catalog-info"><h3>'+escapeHTML(item.name)+'</h3><span>'+(item.first_sale_date?new Date(item.first_sale_date+'T00:00:00').toLocaleDateString('ru-RU'):'CS2')+'</span></div><button class="case-open-button" data-open-case="'+index+'">ОТКРЫТЬ · '+money(CASE_PRICE)+'</button></article>').join('');
+ grid.innerHTML=caseCatalog.map((item,index)=>'<article class="case-catalog-card"><div class="case-catalog-art">'+(item.image?'<img src="'+escapeHTML(item.image)+'" alt="'+escapeHTML(item.name)+'" loading="lazy" decoding="async"><span class="case-image-fallback" aria-hidden="true">📦</span>':'<span class="case-image-fallback" aria-hidden="true">📦</span>')+'</div><div class="case-catalog-info"><h3>'+escapeHTML(item.name)+'</h3><span>'+(item.first_sale_date?new Date(item.first_sale_date+'T00:00:00').toLocaleDateString('ru-RU'):'CS2')+'</span></div><button class="case-open-button" data-open-case="'+index+'">ОТКРЫТЬ · '+money(CASE_PRICE)+'</button></article>').join('');
  grid.querySelectorAll('.case-catalog-art img').forEach(img=>img.addEventListener('error',()=>{img.style.display='none';img.nextElementSibling.style.display='grid'},{once:true}));
  grid.querySelectorAll('[data-open-case]').forEach(button=>button.onclick=()=>{if(balance<CASE_PRICE){alert('Недостаточно средств! Нужно '+money(CASE_PRICE)+'.');return}const crate=caseCatalog[Number(button.dataset.openCase)];balance-=CASE_PRICE;render();showOpening(crate)});
  return true;
 }
+const DEMO_CASE_NAMES=['Fever Case','Gallery Case','CS20 Case','Prisma Case','Prisma 2 Case','Danger Zone Case','Horizon Case','Clutch Case','Spectrum Case','Spectrum 2 Case','Glove Case','Gamma Case','Gamma 2 Case','Chroma Case','Chroma 2 Case','Chroma 3 Case','Falchion Case','Shadow Case','Revolver Case','Operation Wildfire Case','Operation Hydra Case','Shattered Web Case','Prisma Case','Fracture Case','Snakebite Case','Operation Broken Fang Case','Dreams & Nightmares Case','Recoil Case','Revolution Case','Kilowatt Case','Operation Bravo Case','Operation Phoenix Weapon Case','Operation Vanguard Weapon Case','Winter Offensive Weapon Case','Huntsman Weapon Case','eSports 2013 Case','eSports 2013 Winter Case','eSports 2014 Summer Case','CS:GO Weapon Case','CS:GO Weapon Case 2','CS:GO Weapon Case 3','Operation Breakout Weapon Case'];
+const DEMO_CASES=DEMO_CASE_NAMES.map((name,index)=>({name,type:'Case',image:'',first_sale_date:'',contains:[{name:['AK-47 | Redline','AWP | Asiimov','M4A1-S | Printstream','USP-S | Kill Confirmed'][index%4],rarity:{name:'Classified'},image:''},{name:'Glock-18 | Vogue',rarity:{name:'Restricted'},image:''},{name:'P250 | Nevermore',rarity:{name:'Mil-Spec Grade'},image:''}]}));
 async function renderCaseCatalog(){
  const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count)return;
- const cacheName='cs2-case-catalog-v1';let hadCache=false;
+ const cacheName='cs2-case-catalog-v3';let hadCache=false;
  try{if('caches' in window){const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}}}catch(error){console.warn('CS2 catalog cache:',error)}
- try{
-  const response=await fetch(CASES_API,{cache:'force-cache'});if(!response.ok)throw new Error('Не удалось загрузить каталог');
-  const data=await response.json();if(!paintCaseCatalog(data))throw new Error('Список кейсов пока недоступен');
-  if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('Не удалось сохранить каталог:',error)}}
- }catch(error){if(!hadCache){count.textContent='Каталог недоступен';grid.innerHTML='<p class="case-catalog-loading">Не получилось загрузить кейсы. Проверь подключение к интернету и обнови страницу.</p>';}console.error('CS2 case catalog:',error)}
+ for(const url of ['https://cdn.jsdelivr.net/gh/ByMykel/CSGO-API@main/public/api/en/crates.json',CASES_API]){
+  try{
+   const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),9000);
+   const response=await fetch(url,{cache:'no-store',signal:controller.signal});window.clearTimeout(timer);
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const data=await response.json();if(!paintCaseCatalog(data))throw new Error('No valid cases in response');
+   if('caches' in window){try{const cache=await caches.open(cacheName);await cache.put(CASES_API,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}));}catch(error){console.warn('CS2 catalog cache save:',error)}}
+   return;
+  }catch(error){console.warn('CS2 catalog source failed:',url,error)}
+ }
+ if(!hadCache){paintCaseCatalog(DEMO_CASES);count.textContent='42 кейса';}
 }
 renderCaseCatalog();
 
