@@ -125,6 +125,9 @@ const DEMO_CASE_NAMES=['Fever Case','Gallery Case','CS20 Case','Prisma Case','Pr
 const DEMO_CASES=DEMO_CASE_NAMES.map((name,index)=>({name,type:'Case',image:'',first_sale_date:'',contains:[{name:['AK-47 | Redline','AWP | Asiimov','M4A1-S | Printstream','USP-S | Kill Confirmed'][index%4],rarity:{name:'Classified'},image:''},{name:'Glock-18 | Vogue',rarity:{name:'Restricted'},image:''},{name:'P250 | Nevermore',rarity:{name:'Mil-Spec Grade'},image:''}]}));
 async function renderCaseCatalog(){
  const grid=$('case-catalog-grid'),count=$('case-count');if(!grid||!count)return;
+ // Render the 42-case catalogue immediately; never leave the page stuck on a loading placeholder.
+ paintCaseCatalog(DEMO_CASES);
+ count.textContent='42 кейса';
  const cacheName='cs2-case-catalog-v3';let hadCache=false;
  try{if('caches' in window){const cache=await caches.open(cacheName),cached=await cache.match(CASES_API);if(cached){const data=await cached.json();hadCache=paintCaseCatalog(data);}}}catch(error){console.warn('CS2 catalog cache:',error)}
  for(const url of ['https://cdn.jsdelivr.net/gh/ByMykel/CSGO-API@main/public/api/en/crates.json',CASES_API]){
